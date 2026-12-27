@@ -99,7 +99,23 @@ bool EdramTargets::IsScreenImage(uint32_t size_bits) {
   }
   const uint32_t width = (size_bits >> 18) + 1;
   const uint32_t height = ((size_bits >> 3) & 0x7FFFu) + 1;
-  for (uint32_t k = 0; k <= kMaxScreenShift; ++k) {
+  // Only the full-size image of the screen scales with the output. Shifted sizes are the guest's
+  // post chain (half/quarter buffers: bloom, streak, downsamples); keeping them at guest size
+  // avoids rendering them at ~5x the pixels at 2.25x.
+  return width == screen_width && height == screen_height;
+}
+
+bool EdramTargets::IsShiftedScreenImage(uint32_t size_bits) {
+  uint32_t screen_width = 0, screen_height = 0;
+  if (size_bits == 0 || !ScreenSize(&screen_width, &screen_height)) {
+    ++stats_.declared_unknown;
+    return false;
+  }
+  const uint32_t width = (size_bits >> 18) + 1;
+  const uint32_t height = ((size_bits >> 3) & 0x7FFFu) + 1;
+  // The guest's post-chain sizes (the screen >> k, k from 1): ScaleForDeclared caps them at the
+  // guest's size and only follows the output downwards.
+  for (uint32_t k = 1; k <= kMaxScreenShift; ++k) {
     if (width == (screen_width >> k) && height == (screen_height >> k)) {
       return true;
     }
@@ -111,7 +127,14 @@ Scale EdramTargets::ScaleForDeclared(uint32_t size_bits) {
   if (resolution_scale_.unit()) {
     return Scale{};
   }
-  return IsScreenImage(size_bits) ? resolution_scale_ : Scale{};
+  if (IsScreenImage(size_bits)) {
+    return resolution_scale_;
+  }
+  // Shifted screen images (the guest's post chain) follow the output only downwards: never above
+  // the guest's size (that was the 2.25x post cost), but they shrink with a below-1 scale as before.
+  return resolution_scale_.n < Scale::kDenominator && IsShiftedScreenImage(size_bits)
+      ? resolution_scale_
+      : Scale{};
 }
 
 bool EdramTargets::IsSceneKey(const EdramKey& key) {
@@ -649,7 +672,19 @@ bool EdramTargets::ClassifiesAsScreenImage(uint32_t size_bits) {
   }
   const uint32_t width = (size_bits >> 18) + 1;
   const uint32_t height = ((size_bits >> 3) & 0x7FFFu) + 1;
-  for (uint32_t k = 0; k <= kMaxScreenShift; ++k) {
+  // Full-size only, matching IsScreenImage: shifted post images stay guest size.
+  return width == screen_width && height == screen_height;
+}
+
+bool EdramTargets::ClassifiesAsShiftedScreenImage(uint32_t size_bits) {
+  uint32_t screen_width = 0, screen_height = 0;
+  if (size_bits == 0 || !ScreenSize(&screen_width, &screen_height, /*quiet=*/true)) {
+    return false;
+  }
+  const uint32_t width = (size_bits >> 18) + 1;
+  const uint32_t height = ((size_bits >> 3) & 0x7FFFu) + 1;
+  // Matching IsShiftedScreenImage, asked without counting or logging.
+  for (uint32_t k = 1; k <= kMaxScreenShift; ++k) {
     if (width == (screen_width >> k) && height == (screen_height >> k)) {
       return true;
     }
@@ -660,8 +695,9 @@ bool EdramTargets::ClassifiesAsScreenImage(uint32_t size_bits) {
 Scale EdramTargets::ScaleAfter(const Target& target, Scale output, Scale scene,
                                const SideScales& side) {
   // The rule ScaleForUse and ScaleForDeclared apply to a new target, for the scales given: a side
-  // view's at its class's, the scene's identities at the scene's, an image of the screen at the
-  // output's (1x is the guest's size, as ScaleForDeclared says), anything else at the guest's size.
+  // view's at its class's, the scene's identities at the scene's, the full-size image of the screen
+  // at the output's (1x is the guest's size, as ScaleForDeclared says), shifted post images at the
+  // output's only below 1x, anything else at the guest's size.
   // CHECK: that the classification by the first use's declared size (creation_size_bits) is the one
   // every target was made at: after 1x -> 2x -> 1x -> 2x there must be no "was made at ... and is now
   // bound through a surface declared ..., which classifies at ..." line, and no target left at a scale
@@ -673,7 +709,14 @@ Scale EdramTargets::ScaleAfter(const Target& target, Scale output, Scale scene,
   if (IsSceneKey(target.key)) {
     return scene;
   }
-  return !output.unit() && ClassifiesAsScreenImage(target.creation_size_bits) ? output : Scale{};
+  if (ClassifiesAsScreenImage(target.creation_size_bits)) {
+    return output;
+  }
+  // Shifted post images follow the output only downwards (ScaleForDeclared).
+  return output.n < Scale::kDenominator &&
+      ClassifiesAsShiftedScreenImage(target.creation_size_bits)
+      ? output
+      : Scale{};
 }
 
 bool EdramTargets::SetScales(Scale output, Scale scene, plume::RenderCommandList* list) {

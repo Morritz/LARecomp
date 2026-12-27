@@ -281,8 +281,9 @@ class EdramTargets {
   // the one whose header gives RB_SURFACE_INFO its pitch -- was declared by
   // the game with the screen's size divided by 2^k, k from 0 to
   // kMaxScreenShift (1280x720, 640x360, 320x180, 160x90): the scene, the UI
-  // and the post-processing the engine sizes from the screen. Those are made
-  // at the internal scale; every other target -- luminance, shadow,
+  // and the post-processing the engine sizes from the screen. The full size is made at the
+  // internal scale; the shifted post sizes are capped at the guest's size (at the output's only
+  // below 1x); every other target -- luminance, shadow,
   // reflection, impostors, noise, the rain's particle state, the vinyl -- at
   // the guest's size, except the side views (side_views.h: the shadow cascades, the environment map
   // and the road reflection), which are made at the scale of their class (side_scales). The screen is
@@ -298,10 +299,12 @@ class EdramTargets {
   // gets; 0 = unknown (no surface, or its header unreadable), which is the
   // guest's size, counted.
   Scale ScaleForDeclared(uint32_t size_bits);
-  // Whether a surface declared with `size_bits` holds an image of the screen
-  // (the screen >> k, k up to kMaxScreenShift), whatever the scale; false
-  // when unknown.
+  // Whether a surface declared with `size_bits` holds the full-size image of the screen, whatever
+  // the scale; false when unknown.
   bool IsScreenImage(uint32_t size_bits);
+  // Whether it holds a shifted size (the screen >> k, k from 1 to kMaxScreenShift): the guest's
+  // post-chain sizes, capped at the guest's size by ScaleForDeclared.
+  bool IsShiftedScreenImage(uint32_t size_bits);
   // The host MSAA level in force: the samples every image of the screen the guest multisamples has
   // on the host. 1 (mcla_gpu_msaa off, and while an upscaler runs), 2 (the console's), 4 or 8,
   // within what the device supports. The game itself always runs its own 2 sample layout (the
@@ -319,7 +322,7 @@ class EdramTargets {
   // Whether a new target of `key` bound through a surface declared with `size_bits` takes the
   // host's MSAA level: the guest multisamples it and it is an image of the screen.
   bool FollowsMsaaLevel(const EdramKey& key, uint32_t size_bits) {
-    return key.samples > 1 && IsScreenImage(size_bits);
+    return key.samples > 1 && (IsScreenImage(size_bits) || IsShiftedScreenImage(size_bits));
   }
   // Samples a new target of `key` bound through a surface declared with
   // `size_bits` gets on the host: its side view class's at the class's scale (side_views.h), else the
@@ -785,6 +788,8 @@ class EdramTargets {
   // Whether a surface declared with `size_bits` is an image of the screen (IsScreenImage), asked
   // without counting or logging: a target made earlier is classified again when the scale changes.
   bool ClassifiesAsScreenImage(uint32_t size_bits);
+  // Matching IsShiftedScreenImage, asked without counting or logging.
+  bool ClassifiesAsShiftedScreenImage(uint32_t size_bits);
   // The scale `target` has when the images of the screen are at `output`, the 3D scene at `scene` and
   // the side view classes at `side`.
   Scale ScaleAfter(const Target& target, Scale output, Scale scene, const SideScales& side);
