@@ -4055,6 +4055,12 @@ Scene::Skip Scene::Record(PreparedDraw& d, const DrawRecord& r, plume::RenderCom
   if (mirror_view_ && mirror_view_->redirecting()) {
     return RecordMirrorDraw(d, r, list, no_effect, detail);  // the rear view mirror's phase: the view's framebuffer, not the main target (mirror_view.h)
   }
+  if (d.ui_hidden) {
+    // A hidden UI draw would be discarded by an empty scissor further down, so skip it
+    // outright: occlusion counting sees the same 0 samples either way, at a fraction of the cost.
+    *no_effect = true;
+    return Skip::kCount;
+  }
   const cpu_timing::Scope view_time(cpu_timing::Enabled() ?
       SideViewTiming(d.state, r.target_size_bits) : cpu_timing::Section::kCount);
   cpu_timing::Scope target_time(cpu_timing::Section::kTargets);

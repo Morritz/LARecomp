@@ -229,7 +229,7 @@ void FollowsTheScreenFromOnePointTwoFive() {
   Check(OutputScale(Scale{}).unit() && OutputScale(Scale{20}).unit(), "at 1x the class is at the guest's size");
   Check(OutputScale(Scale{21}).unit() && OutputScale(Scale{24}).unit(), "below 1.25x too (1.05x, 1.2x)");
   Check(OutputScale(Scale{25}) == Scale{25}, "at 1.25x it follows");
-  Check(OutputScale(Scale{30}) == Scale{30} && OutputScale(Scale{45}) == Scale{45} && OutputScale(Scale{60}) == Scale{60}, "at 1.5x (1080p), 2.25x and 3x (4K) it follows");
+  Check(OutputScale(Scale{30}) == Scale{30} && OutputScale(Scale{45}) == Scale{30} && OutputScale(Scale{60}) == Scale{30}, "at 1.5x (1080p) it follows; at 2.25x and 3x (4K) capped at 1.5x");
   Check(OutputScale(Scale{10}).unit(), "never below the guest's size (a render scale of 0.5x)");
   Check(side_views::kFollowMinScale == 25, "the threshold is 1.25x in twentieths");
 }
@@ -262,7 +262,7 @@ void QuickMap() {
   Check(side_views::OutputScale(Scale{60}, false).unit(), "quick map off at 3x is made at 1x");
   Check(side_views::OutputScale(Scale{24}, true).unit(), "quick map on below 1.25x is made at 1x");
   Check(side_views::OutputScale(Scale{25}, true) == Scale{25}, "quick map on at 1.25x follows the render scale");
-  Check(side_views::OutputScale(Scale{60}, true) == Scale{60}, "quick map on at 3x follows the render scale");
+  Check(side_views::OutputScale(Scale{60}, true) == Scale{30}, "quick map on at 3x follows capped at 1.5x");
 }
 
 void FoliageImpostors() {

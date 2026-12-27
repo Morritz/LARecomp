@@ -141,7 +141,7 @@ void TheClassThatFollowsTheRenderScale() {
   CheckN(side_views::OutputScale(Scale{24}).n, 20, "1.2x: still the guest's size");
   CheckN(side_views::OutputScale(Scale{25}).n, 25, "1.25x: follows");
   CheckN(side_views::OutputScale(Scale{30}).n, 30, "1080p: follows at 1.5x");
-  CheckN(side_views::OutputScale(Scale{60}).n, 60, "4K: follows at 3x");
+  CheckN(side_views::OutputScale(Scale{60}).n, 30, "4K: capped at 1.5x");
   CheckN(side_views::OutputScale(Scale{10}).n, 20, "a scale under 1x: the guest's size");
 }
 

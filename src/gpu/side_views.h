@@ -215,9 +215,15 @@ SideScales FollowOutput(const SideScales& side, Scale output);
 // a 220 pixel view made 231 pixels wide buys nothing and costs a remade target, and at 720p (render scale 1x) the class never moves, so that picture is the
 // game's own whatever the setting says.
 inline constexpr uint32_t kFollowMinScale = 25;
-// The scale a class that follows the output is made at for a screen scale of `output`: the screen's when enabled and at least kFollowMinScale, else the
-// guest's size.
-inline Scale OutputScale(Scale output, bool enabled = true) { return enabled && output.n >= kFollowMinScale ? output : Scale{}; }
+// The most a following class is made at, in twentieths: 1.5x. Readers sample the class at its own scale, so past this following the output buys only
+// slightly sharper bitmaps while the targets (and the bandwidth to fill them) grow with the square of the output — at 2.25x the UI map views' menu
+// page alone is 2160x1440. The cap keeps the sharpening worth having without the full-rate cost on fast displays.
+inline constexpr uint32_t kFollowMaxScale = 30;
+// The scale a class that follows the output is made at for a screen scale of `output`: the screen's (capped at kFollowMaxScale) when enabled and at
+// least kFollowMinScale, else the guest's size.
+inline Scale OutputScale(Scale output, bool enabled = true) {
+  return enabled && output.n >= kFollowMinScale ? Scale{output.n > kFollowMaxScale ? kFollowMaxScale : output.n} : Scale{};
+}
 // A class's setting resolved, and its text for the pause menu's row ("AUTO (HIGH)").
 SideLevel LevelOf(SideView view);
 std::string AutoLabel(SideView view);
